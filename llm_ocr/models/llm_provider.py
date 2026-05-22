@@ -114,3 +114,25 @@ class LLMProvider(models.Model):
             (base64.b64encode(img).decode("utf-8"), "image/png")
             for img in page_images
         ]
+
+    def ocr(self, image_data, prompt=None, model=None, **kwargs):
+        """Extract text from images/PDFs using this provider.
+
+        Dispatches to provider-specific ``{service}_ocr()`` via ``_dispatch``
+        with a pre-normalized flat list of ``(base64_datas, mimetype)`` tuples.
+
+        Args:
+            image_data: list of bytes, base64 str, or URL — each item is one
+                image or PDF document.
+            prompt: Optional text instruction
+                    (provider default: "Extract all text from this image accurately.").
+            model: Optional specific ``llm.model`` record.
+            **kwargs: Additional provider-specific parameters.
+
+        Returns:
+            dict: ``{'content': str}`` with extracted text, or ``{'error': str}``.
+        """
+        pages = []
+        for item in image_data:
+            pages.extend(self._prepare_document_data(item))
+        return self._dispatch("ocr", pages, prompt=prompt, model=model, **kwargs)
