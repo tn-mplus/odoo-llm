@@ -17,7 +17,7 @@ class LLMProvider(models.Model):
     def mistral_ocr(self, pages, prompt=None, model=None, **kwargs):
         model = self.get_model(model, "ocr")
         contents = []
-        raw_responses = []
+        json_contents = []
 
         for raw_bytes, mimetype in pages:
             ocr_response = self.process_ocr(
@@ -30,9 +30,9 @@ class LLMProvider(models.Model):
                 page.markdown for page in ocr_response.pages if page.markdown
             )
             contents.append(page_text)
-            raw_responses.append(json.loads(ocr_response.model_dump_json()))
+            json_contents.append(json.loads(ocr_response.model_dump_json()))
 
         return {
             "content": "\n\n".join(c for c in contents if c),
-            "raw_responses": raw_responses,
+            "json_contents": json_contents,
         }
