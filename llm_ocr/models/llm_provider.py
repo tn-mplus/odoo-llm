@@ -49,30 +49,26 @@ class LLMProvider(models.Model):
         )
         return images
 
-    def _detect_document_type(self, datas):
-        """Detect whether base64-encoded data is a PDF or an image.
+    def _detect_document_type(self, raw_data):
+        """Detect whether raw binary data is a PDF or an image.
 
         Args:
-            datas: base64-encoded string.
+            raw_data: raw bytes.
 
         Returns:
             str: 'pdf' if the data is a PDF, 'image' otherwise.
-
-        Raises:
-            ValueError: If the data cannot be decoded.
         """
-        raw = base64.b64decode(datas)
-        if raw.startswith(b"%PDF"):
+        if raw_data.startswith(b"%PDF"):
             return "pdf"
         return "image"
 
     def _prepare_document_data(self, document_data):
-        """Normalize document input to a list of (base64_datas, mimetype) tuples.
+        """Normalize document input to a list of (raw_bytes, mimetype) tuples.
 
         Handles the following as input:
-            - bytes: raw PDF or image bytes
-            - str: already base64-encoded string (passed through as-is)
-            - str: HTTP/HTTPS URL (fetched, then base64-encoded)
+            - bytes: raw PDF or image bytes (passed through as-is)
+            - str: already base64-encoded string (decoded to raw bytes)
+            - str: HTTP/HTTPS URL (fetched, returned as raw bytes)
 
         A non-URL str is assumed to already be base64-encoded, not raw text.
 
@@ -83,43 +79,37 @@ class LLMProvider(models.Model):
             document_data: bytes, base64 str, or URL str.
 
         Returns:
-            list[tuple[str, str]]: List of (base64_datas, mimetype) tuples,
+            list[tuple[bytes, str]]: List of (raw_bytes, mimetype) tuples,
                 one per page for PDFs, one total for images.
         """
         if isinstance(document_data, bytes):
-            datas = base64.b64encode(document_data).decode("utf-8")
+            raw = document_data
         elif isinstance(document_data, str):
             if document_data.startswith(("http://", "https://")):
                 response = requests.get(document_data, timeout=30)
                 response.raise_for_status()
-                datas = base64.b64encode(response.content).decode("utf-8")
+                raw = response.content
             else:
-                datas = document_data
+                raw = base64.b64decode(document_data)
         else:
             raise TypeError(
                 f"document_data must be bytes or str, got {type(document_data)}"
             )
 
-        doc_type = self._detect_document_type(datas)
+        doc_type = self._detect_document_type(raw)
 
         if doc_type == "image":
-            mimetype = _detect_image_mimetype(base64.b64decode(datas))
-            if not mimetype:
-                mimetype = "image/png"
-            return [(datas, mimetype)]
+            mimetype = _detect_image_mimetype(raw) or "image/png"
+            return [(raw, mimetype)]
 
-        pdf_bytes = base64.b64decode(datas)
-        page_images = self._pdf_to_images(pdf_bytes)
-        return [
-            (base64.b64encode(img).decode("utf-8"), "image/png")
-            for img in page_images
-        ]
+        page_images = self._pdf_to_images(raw)
+        return [(img, "image/png") for img in page_images]
 
     def ocr(self, image_data, prompt=None, model=None, **kwargs):
         """Extract text from images/PDFs using this provider.
 
         Dispatches to provider-specific ``{service}_ocr()`` via ``_dispatch``
-        with a pre-normalized flat list of ``(base64_datas, mimetype)`` tuples.
+        with a pre-normalized flat list of ``(raw_bytes, mimetype)`` tuples.
 
         Args:
             image_data: list of bytes, base64 str, or URL — each item is one
