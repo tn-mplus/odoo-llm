@@ -69,10 +69,12 @@ class LLMProvider(models.Model):
     def _prepare_document_data(self, document_data):
         """Normalize document input to a list of (base64_datas, mimetype) tuples.
 
-        Handles:
+        Handles the following as input:
             - bytes: raw PDF or image bytes
-            - str: base64-encoded string
-            - str: HTTP/HTTPS URL (downloaded automatically)
+            - str: already base64-encoded string (passed through as-is)
+            - str: HTTP/HTTPS URL (fetched, then base64-encoded)
+
+        A non-URL str is assumed to already be base64-encoded, not raw text.
 
         For images, returns a single-element list.
         For PDFs, converts each page to a PNG image and returns one entry per page.
