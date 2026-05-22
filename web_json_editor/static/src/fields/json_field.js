@@ -197,7 +197,7 @@ JsonEditorField.props = {
 // Register the field widget.
 registry.category("fields").add("json_editor", {
   component: JsonEditorField,
-  supportedTypes: ["text", "char", "json", "jsonb"],
+  supportedTypes: ["text", "char", "json"],
   extractProps: ({ options }) => ({
     nodeOptions: options,
   }),
